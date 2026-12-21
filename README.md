@@ -28,7 +28,7 @@ neofetch but for windows. pure C, win32 api only, no dependencys at all.
 - gpu (first active adapter)
 - ram used / total
 - C: free space
-- screen resolution and refresh rate (neofetch cant get the hz on windows)
+- screen resolution, refresh rate and monitor name (neofetch cant get the hz on windows)
 - uptime
 - local ip, skips the 169.254 apipa adresses
 - battery, only on laptops
@@ -97,7 +97,6 @@ dist/           prebuilt exe
 - cpu temp, probably via wmi
 - bios / motherboard name
 - it only show the first gpu, multi gpu would be nice
-- add monitor name
 
 ## license
 

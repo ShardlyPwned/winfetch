@@ -475,15 +475,101 @@ static void collect_disk(void)
     }
 }
 
+static int edid_name(const BYTE *edid, DWORD size, wchar_t *out, int cap)
+{
+    int d, j;
+
+    if (size < 128) {
+        return 0;
+    }
+    for (d = 0; d < 4; d++) {
+        const BYTE *desc = edid + 54 + d * 18;
+
+        if (desc[0] == 0 && desc[1] == 0 && desc[2] == 0 && desc[3] == 0xFC) {
+            for (j = 0; j < 13 && j < cap - 1; j++) {
+                const BYTE c = desc[5 + j];
+
+                if (c == 0x0A || c == 0x00) {
+                    break;
+                }
+                out[j] = (wchar_t)c;
+            }
+            while (j > 0 && out[j - 1] == L' ') {
+                j--;
+            }
+            out[j] = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Reads the EDID of the primary monitor from the registry and extracts its
+ * model name (0xFC descriptor). */
+static int monitor_name(wchar_t *out, int cap)
+{
+    DISPLAY_DEVICEW adapter = {0};
+    DISPLAY_DEVICEW monitor = {0};
+    wchar_t key[512];
+    wchar_t *p;
+    BYTE edid[256];
+    DWORD size = sizeof(edid);
+
+    adapter.cb = sizeof(adapter);
+    if (!EnumDisplayDevicesW(NULL, 0, &adapter, 0)) {
+        return 0;
+    }
+    monitor.cb = sizeof(monitor);
+    if (!EnumDisplayDevicesW(adapter.DeviceName, 0, &monitor,
+                             EDD_GET_DEVICE_INTERFACE_NAME)) {
+        return 0;
+    }
+    if (wcsncmp(monitor.DeviceID, L"\\\\?\\", 4) != 0) {
+        return 0;
+    }
+
+    if (swprintf(key, 512, L"SYSTEM\\CurrentControlSet\\Enum\\%s",
+                 monitor.DeviceID + 4) < 0) {
+        return 0;
+    }
+    p = wcschr(key, L'{');
+    if (p != NULL) {
+        *p = 0;
+    }
+    for (p = key; *p != 0; p++) {
+        if (*p == L'#') {
+            *p = L'\\';
+        }
+    }
+    wcscat(key, L"\\Device Parameters");
+
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"EDID",
+                     RRF_RT_REG_BINARY, NULL, edid, &size) != ERROR_SUCCESS) {
+        return 0;
+    }
+    return edid_name(edid, size, out, cap);
+}
+
 static void collect_display(void)
 {
     DEVMODEW mode = {0};
-    char value[64];
+    wchar_t name[64];
+    char name_utf8[64];
+    char value[128];
 
     mode.dmSize = sizeof(mode);
     if (EnumDisplaySettingsW(NULL, ENUM_CURRENT_SETTINGS, &mode)) {
         snprintf(value, sizeof(value), "%lux%lu @ %lu Hz",
                  mode.dmPelsWidth, mode.dmPelsHeight, mode.dmDisplayFrequency);
+        if (monitor_name(name, 64)) {
+            const size_t len = strlen(value);
+
+            to_utf8(name, name_utf8, sizeof(name_utf8));
+            if (name_utf8[0] != 0) {
+                snprintf(value + len, sizeof(value) - len,
+                         " " C_DIM "· %s" C_RESET, name_utf8);
+            }
+        }
         add_info(F_DISPLAY, "Display", value);
     }
 }
