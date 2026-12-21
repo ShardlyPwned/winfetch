@@ -97,6 +97,7 @@ dist/           prebuilt exe
 - cpu temp, probably via wmi
 - bios / motherboard name
 - it only show the first gpu, multi gpu would be nice
+- add monitor name
 
 ## license
 
